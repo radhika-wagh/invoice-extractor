@@ -10,6 +10,7 @@ export const ACCEPT_TYPES =
 
 // Vercel functions limit request size (about 4.5 MB), so we will shrink images before sending them on Day 3.
 export const MAX_FILE_SIZE = 10 * 1024 * 1024;
+export const MAX_UPLOAD_SIZE = 4 * 1024 * 1024;
 
 export type FileKind = "image" | "pdf" | "unsupported";
 
@@ -59,4 +60,23 @@ export function getFileValidationError(file: File): string | null {
   }
 
   return null;
+}
+
+export function isWithinUploadSize(blob: Blob): boolean {
+  return blob.size <= MAX_UPLOAD_SIZE;
+}
+
+export function getUploadSizeError(
+  blob: Blob,
+  kind: "image" | "pdf"
+): string | null {
+  if (isWithinUploadSize(blob)) {
+    return null;
+  }
+
+  if (kind === "pdf") {
+    return "Large PDFs (over 4 MB) can't be sent yet. Please choose a smaller PDF or upload photos of the pages.";
+  }
+
+  return "Image is still over 4 MB after shrinking. Please choose a smaller or clearer photo.";
 }
