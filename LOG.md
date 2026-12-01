@@ -21,3 +21,13 @@ Broke:Extract kept failing with 503/504 errors from Google's side. Switching to 
 Learned: Error codes show where to look (503/504 = Google, 400/403/404 = my key or model name), and testing the same file in the Playground showed the problem wasn't in my code.
 
 Day 4 decisions:date format, definition of "rate", how to handle grouped amounts. inv02-inv04 not tested yet.
+
+
+Day 4 
+
+Built: structured JSON output per item, with unit price and discount separate, shipping in its own field, YYYY-MM-DD dates, and a notes field.
+Broke: the app returned a discount of 18 on inv04 (the bill prints 8). The model read net correctly in the same answer. Prompt changes and unchanged image sending didn't fix it, and a code check using net_amount did. On inv06, the quantity 4 on a handwritten labour row stays unflagged.
+Learned: the model can contradict itself inside one answer, so numbers that must add up should be checked in code.
+Day 7 ideas: check the total against the line amounts, a review notice for handwritten bills, and shorter CHECKED notes.
+
+

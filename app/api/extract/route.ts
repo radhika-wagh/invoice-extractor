@@ -2,14 +2,20 @@ import { ApiError } from "@google/genai";
 import { NextResponse } from "next/server";
 import { getFileKind, isWithinUploadSize } from "../../../lib/file-rules";
 import {
+  BlockedGeminiResponseError,
   EmptyGeminiResponseError,
   GeminiTimeoutError,
+  InvalidGeminiJsonError,
   MissingApiKeyError,
   extractFromFile,
 } from "../../../lib/gemini";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
+
+function redactApiKey(message: string): string {
+  return message.replace(/AIza[0-9A-Za-z_-]*/g, "[redacted]");
+}
 
 export async function POST(req: Request) {
   if (!process.env.GEMINI_API_KEY) {
@@ -52,7 +58,7 @@ export async function POST(req: Request) {
     const message =
       kind === "pdf"
         ? "Large PDFs (over 4 MB) can't be sent yet. Please choose a smaller PDF or upload photos of the pages."
-        : "File is too large (max 4 MB).";
+        : "File too large (max 4 MB).";
     return NextResponse.json({ error: message }, { status: 413 });
   }
 
@@ -60,11 +66,11 @@ export async function POST(req: Request) {
 
   try {
     const buffer = Buffer.from(await file.arrayBuffer());
-    const text = await extractFromFile(buffer, mimeType);
-    return NextResponse.json({ text });
+    const invoice = await extractFromFile(buffer, mimeType);
+    return NextResponse.json(invoice);
   } catch (err) {
     if (err instanceof ApiError) {
-      console.error("Extract API error:", err.status);
+      console.error("Extract API error:", err.status, redactApiKey(err.message));
 
       if (err.status === 404) {
         return NextResponse.json(
@@ -94,7 +100,9 @@ export async function POST(req: Request) {
     }
 
     const errorName = err instanceof Error ? err.name : "UnknownError";
-    console.error("Extract error:", errorName);
+    const errorMessage =
+      err instanceof Error ? redactApiKey(err.message) : "Unknown error";
+    console.error("Extract error:", errorName, errorMessage);
 
     if (err instanceof GeminiTimeoutError) {
       return NextResponse.json(
@@ -103,9 +111,23 @@ export async function POST(req: Request) {
       );
     }
 
+    if (err instanceof BlockedGeminiResponseError) {
+      return NextResponse.json(
+        { error: "The model could not process this bill." },
+        { status: 502 }
+      );
+    }
+
     if (err instanceof EmptyGeminiResponseError) {
       return NextResponse.json(
-        { error: "No text returned, try again" },
+        { error: "No text returned, try again." },
+        { status: 502 }
+      );
+    }
+
+    if (err instanceof InvalidGeminiJsonError) {
+      return NextResponse.json(
+        { error: "Could not read structured data from the model response. Please try again." },
         { status: 502 }
       );
     }

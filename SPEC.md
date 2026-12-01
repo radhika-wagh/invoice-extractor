@@ -27,3 +27,10 @@ Done when:
 Later: match items to a product list, import format for billing apps,
 product-wise summary page, handwritten Marathi support
 Not building: billing, inventory, reminders, GST reports
+
+Date: invoice date (not order date), written as YYYY-MM-DD with hyphens. Bills are day first, so read 05/06/2026 as 5 June and write it as 2026-06-05.
+
+Rate: save unit_price as printed and discount separately (0 if none). Amount: the line total as printed on the bill.
+Amount includes tax, so it won't equal unit_price × quantity.
+
+Shipping: never a line item. Save the shipping charge (including its tax) as shipping_amount, 0 if none.

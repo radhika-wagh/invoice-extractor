@@ -7,6 +7,7 @@ import {
   getFileValidationError,
   getUploadSizeError,
 } from "../lib/file-rules";
+import type { ExtractedInvoice } from "../lib/gemini";
 import { prepareBillForUpload } from "../lib/image-shrink";
 import { PdfPreview } from "./pdf-preview";
 import styles from "./bill-preview.module.css";
@@ -23,6 +24,14 @@ function formatFileSize(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
+function displayText(value: string): string {
+  return value || "not found";
+}
+
+function displayNullableNumber(value: number | null): string {
+  return value === null ? "not found" : String(value);
+}
+
 export function BillPreview() {
   const inputId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -31,7 +40,8 @@ export function BillPreview() {
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
   const [isExtracting, setIsExtracting] = useState(false);
   const [extractError, setExtractError] = useState<string | null>(null);
-  const [extractedText, setExtractedText] = useState<string | null>(null);
+  const [extractedInvoice, setExtractedInvoice] =
+    useState<ExtractedInvoice | null>(null);
 
   const validationError = file ? getFileValidationError(file) : null;
   const isValidFile = file !== null && validationError === null;
@@ -54,14 +64,14 @@ export function BillPreview() {
     const selected = e.target.files?.[0] ?? null;
     setFile(selected);
     setExtractError(null);
-    setExtractedText(null);
+    setExtractedInvoice(null);
   }
 
   function handleClear() {
     setFile(null);
     setPreview(null);
     setExtractError(null);
-    setExtractedText(null);
+    setExtractedInvoice(null);
     if (inputRef.current) {
       inputRef.current.value = "";
     }
@@ -74,7 +84,7 @@ export function BillPreview() {
 
     setIsExtracting(true);
     setExtractError(null);
-    setExtractedText(null);
+    setExtractedInvoice(null);
 
     try {
       const prepared = await prepareBillForUpload(file);
@@ -92,13 +102,15 @@ export function BillPreview() {
         body: formData,
       });
 
-      const data = (await response.json()) as { text?: string; error?: string };
+      const data = (await response.json()) as ExtractedInvoice & {
+        error?: string;
+      };
       if (!response.ok) {
         setExtractError(data.error ?? "Failed to extract bill details.");
         return;
       }
 
-      setExtractedText(data.text ?? "");
+      setExtractedInvoice(data);
     } catch (err) {
       setExtractError(
         err instanceof Error
@@ -168,7 +180,7 @@ export function BillPreview() {
             {file.name} ({formatFileSize(file.size)})
           </p>
 
-          {(activePreview !== null || extractedText !== null) && (
+          {(activePreview !== null || extractedInvoice !== null) && (
             <div className={styles.previewLayout}>
               {activePreview !== null && (
                 <div className={styles.previewBox}>
@@ -192,10 +204,62 @@ export function BillPreview() {
                 </div>
               )}
 
-              {extractedText !== null && (
+              {extractedInvoice !== null && (
                 <div className={styles.resultBox}>
                   <h2 className={styles.resultHeading}>Extracted Details</h2>
-                  <pre className={styles.resultPre}>{extractedText}</pre>
+                  <dl className={styles.summaryList}>
+                    <dt>Vendor</dt>
+                    <dd>{displayText(extractedInvoice.vendor)}</dd>
+                    <dt>Invoice Number</dt>
+                    <dd>{displayText(extractedInvoice.invoice_number)}</dd>
+                    <dt>Invoice Date</dt>
+                    <dd>{displayText(extractedInvoice.invoice_date)}</dd>
+                    <dt>Seller GSTIN</dt>
+                    <dd>{displayText(extractedInvoice.seller_gstin)}</dd>
+                    <dt>Tax Amount</dt>
+                    <dd>{displayNullableNumber(extractedInvoice.tax_amount)}</dd>
+                    <dt>Shipping Amount</dt>
+                    <dd>{extractedInvoice.shipping_amount}</dd>
+                    <dt>Total</dt>
+                    <dd>{displayNullableNumber(extractedInvoice.total)}</dd>
+                    {extractedInvoice.notes !== "" && (
+                      <>
+                        <dt>Notes</dt>
+                        <dd>{extractedInvoice.notes}</dd>
+                      </>
+                    )}
+                  </dl>
+
+                  {extractedInvoice.line_items.length === 0 ? (
+                    <p className={styles.emptyItems}>No line items found</p>
+                  ) : (
+                    <div className={styles.tableScroll}>
+                      <table className={styles.itemsTable}>
+                        <thead>
+                          <tr>
+                            <th>description</th>
+                            <th>quantity</th>
+                            <th>unit_price</th>
+                            <th>discount</th>
+                            <th>net_amount</th>
+                            <th>amount</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {extractedInvoice.line_items.map((item, idx) => (
+                            <tr key={`${item.description}-${idx}`}>
+                              <td>{displayText(item.description)}</td>
+                              <td>{displayNullableNumber(item.quantity)}</td>
+                              <td>{item.unit_price}</td>
+                              <td>{item.discount}</td>
+                              <td>{displayNullableNumber(item.net_amount)}</td>
+                              <td>{displayNullableNumber(item.amount)}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
                 </div>
               )}
             </div>
